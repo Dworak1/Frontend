@@ -39,7 +39,7 @@ export function CommentThread({
 
   return (
     <section aria-label="Comments" className="space-y-6">
-      <h2 className="headline text-xl font-bold">Comments</h2>
+      <h2 className="headline text-xl font-bold text-[#1a1c1c] dark:text-white transition-colors">Comments</h2>
 
       {canComment ? (
         <form
@@ -53,7 +53,7 @@ export function CommentThread({
             value={body}
             onChange={(e) => setBody(e.target.value)}
             placeholder="Write your comment..."
-            className="w-full rounded-lg border border-slate-200 p-3 text-sm focus:border-brand-500 focus:outline-none"
+            className="w-full rounded-lg border border-slate-200 dark:border-[#333333] bg-white dark:bg-[#1C1C1C] p-3 text-sm text-[#1a1c1c] dark:text-white placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:border-brand-500 focus:outline-none transition-colors"
             rows={3}
           />
           <div className="flex justify-end gap-2">
@@ -61,7 +61,7 @@ export function CommentThread({
               <button
                 type="button"
                 onClick={() => setReplyTo(null)}
-                className="text-xs text-slate-500"
+                className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors"
               >
                 Cancel reply
               </button>
@@ -69,22 +69,22 @@ export function CommentThread({
             <button
               type="submit"
               disabled={!body.trim() || mut.isPending}
-              className="rounded-full bg-brand-500 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+              className="rounded-full bg-brand-500 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-50 transition-opacity"
             >
               Post comment
             </button>
           </div>
         </form>
       ) : (
-        <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-500">
+        <p className="rounded-lg border border-slate-200 dark:border-[#333333] bg-slate-50 dark:bg-[#1C1C1C] p-3 text-sm text-slate-500 dark:text-slate-400 transition-colors">
           Log in to comment.
         </p>
       )}
 
       {isLoading ? (
-        <p className="text-sm text-slate-500">…</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400 transition-colors">…</p>
       ) : tree.length === 0 ? (
-        <p className="text-sm text-slate-500">No comments yet.</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400 transition-colors">No comments yet.</p>
       ) : (
         <ul className="space-y-4">
           {tree.map((c) => (
@@ -128,22 +128,22 @@ function CommentNode({
   canComment: boolean;
 }) {
   return (
-    <li className={cn("rounded-lg border border-slate-100 bg-white p-3", comment.depth > 0 && "ml-6")}>
-      <header className="flex items-center justify-between text-xs text-slate-500">
-        <span className="font-medium text-slate-700">
+    <li className={cn("rounded-lg border border-slate-100 dark:border-[#333333] bg-white dark:bg-[#1C1C1C] p-3 transition-colors", comment.depth > 0 && "ml-6")}>
+      <header className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 transition-colors">
+        <span className="font-medium text-slate-700 dark:text-slate-300 transition-colors">
           {comment.author?.name ?? "User"}
         </span>
         <span>{formatRelative(comment.createdAt)}</span>
       </header>
-      <p className="mt-1 whitespace-pre-wrap text-sm text-slate-800">
+      <p className="mt-1 whitespace-pre-wrap text-sm text-slate-800 dark:text-slate-200 transition-colors">
         {comment.body}
       </p>
       {canComment && comment.depth < 2 && (
         <button
           onClick={() => onReply(comment.id)}
           className={cn(
-            "mt-2 text-xs",
-            activeReply === comment.id ? "text-brand-600" : "text-slate-500 hover:text-brand-600",
+            "mt-2 text-xs transition-colors",
+            activeReply === comment.id ? "text-brand-600" : "text-slate-500 dark:text-slate-400 hover:text-brand-600 dark:hover:text-brand-500",
           )}
         >
           Reply

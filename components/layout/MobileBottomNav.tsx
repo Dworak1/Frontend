@@ -16,7 +16,7 @@ export function MobileBottomNav() {
   const pathname = usePathname();
 
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white md:hidden">
+    <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 dark:border-[#333333] bg-white dark:bg-black md:hidden transition-colors duration-300">
       <ul className="flex h-16 items-center justify-around">
         {items.map((item) => {
           const isActive =

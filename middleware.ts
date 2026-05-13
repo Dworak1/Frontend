@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 const SESSION_COOKIE = process.env.SESSION_COOKIE_NAME ?? "tmn_jwt";
-const PROTECTED_SEGMENTS = ["/post", "/bookmarks", "/notifications", "/profile", "/settings"];
+const PROTECTED_SEGMENTS = ["/post", "/notifications", "/settings"];
 
 export default function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;

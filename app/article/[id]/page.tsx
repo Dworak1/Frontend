@@ -1,159 +1,127 @@
-import type { Metadata } from "next";
-import Image from "next/image";
-import { notFound } from "next/navigation";
-import { serverApi } from "@/lib/api/client";
-import { getArticle } from "@/lib/api/articles";
-import { getCurrentUser } from "@/lib/auth/session";
-import type { Article } from "@/lib/types/api";
-import { formatDate, formatNumber } from "@/lib/utils/format";
-import { ArticleBody } from "@/components/article/ArticleBody";
-import { ArticleActions } from "@/components/article/ArticleActions";
-import { ViewTracker } from "@/components/article/ViewTracker";
-import { BreakingBadge } from "@/components/article/BreakingBadge";
-import { CommentThread } from "@/components/comments/CommentThread";
+'use client';
 
-export const revalidate = 300;
+import React, { useState } from 'react';
+import { useRouter, useParams } from 'next/navigation';
+import { Icon } from '@/components/ui/Icon';
+import { Cover, ActionRow, ArticleRow } from '@/components/article/ArticleComponents';
+import { ARTICLES as ART } from '@/lib/mock-data';
 
-function pickEnglish(article: Article) {
-  return (
-    article.translations.en ??
-    article.translations[article.originalLang] ??
-    Object.values(article.translations)[0]
-  );
-}
+const Quote = ({ text }: { text: string }) => (
+  <div className="my-6 p-5.5 bg-white dark:bg-[#1C1C1C] border border-red-100 dark:border-white/5 border-l-4 border-l-[var(--red)] rounded-2xl relative transition-colors">
+    <div className="absolute -top-0.5 left-6">
+      <Icon name="quote" size={28} color="var(--red)" />
+    </div>
+    <div className="font-semibold italic text-[18px] leading-[1.5] text-[#1a1c1c] dark:text-white text-balance transition-colors">
+      {text}
+    </div>
+  </div>
+);
 
-async function loadArticle(id: string): Promise<Article | null> {
-  try {
-    const api = await serverApi();
-    return await getArticle(api, id, "en");
-  } catch {
-    return null;
-  }
-}
+export default function ArticlePage() {
+  const router = useRouter();
+  const params = useParams();
+  const id = params.id as string;
+  const [following, setFollowing] = useState(false);
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}): Promise<Metadata> {
-  const { id } = await params;
-  const article = await loadArticle(id);
-  if (!article) return {};
-  const tr = pickEnglish(article);
-  if (!tr) return {};
+  const a = ART.find(x => x.id === id) || ART[0];
+  const related = ART.filter(x => x.id !== a.id).slice(0, 4);
 
-  const cover = article.media.find((m) => m.type === "image")?.url;
-
-  return {
-    title: tr.title,
-    description: tr.brief,
-    openGraph: {
-      type: "article",
-      title: tr.title,
-      description: tr.brief,
-      images: cover ? [{ url: cover }] : undefined,
-      publishedTime: article.approvedAt ?? article.createdAt,
-      locale: "en_IN",
-    },
-    twitter: {
-      card: "summary_large_image",
-      title: tr.title,
-      description: tr.brief,
-      images: cover ? [cover] : undefined,
-    },
-    alternates: {
-      canonical: `/article/${article.id}`,
-    },
-  };
-}
-
-export default async function ArticlePage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  const { id } = await params;
-  const article = await loadArticle(id);
-  if (!article) notFound();
-  const tr = pickEnglish(article);
-  if (!tr) notFound();
-
-  const user = await getCurrentUser();
-
-  const cover = article.media.find((m) => m.type === "image");
-  const publishedAt = article.approvedAt ?? article.createdAt;
-
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "NewsArticle",
-    headline: tr.title,
-    description: tr.brief,
-    image: article.media.filter((m) => m.type === "image").map((m) => m.url),
-    datePublished: publishedAt,
-    dateModified: article.updatedAt,
-    inLanguage: "en",
-    author: { "@type": "Person", name: "TMN News contributor" },
-    publisher: {
-      "@type": "Organization",
-      name: "TMN News",
-    },
+  const onOpen = (article: any) => {
+    router.push(`/article/${article.id}`);
   };
 
   return (
-    <article className="container-narrow py-6">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
-      <ViewTracker articleId={article.id} />
+    <div className="fade-in pt-4 md:pt-6 px-4 md:px-14 max-w-[1280px] mx-auto pb-16 transition-colors duration-300">
+      <button 
+        onClick={() => router.back()} 
+        className="flex items-center gap-2 text-[13px] font-semibold text-[#1a1c1c] dark:text-white mb-3 hover:opacity-70 transition-opacity"
+      >
+        <Icon name="arrow-left" size={16} /> Home &gt; {a.cat || 'World'}
+      </button>
 
-      {article.isBreakingNews && (
-        <div className="mb-3">
-          <BreakingBadge />
+      <div className="max-w-[760px] mx-auto">
+        <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 mb-[18px]">
+          <div className="epilogue font-semibold text-[24px] md:text-[32px] leading-[1.15] text-balance flex-1 text-[#1a1c1c] dark:text-white transition-colors">{a.title}</div>
+          <button className="flex items-center justify-center gap-1.5 py-2 px-3.5 rounded-full bg-[var(--red)] text-white text-[12px] font-bold shrink-0 mt-1.5 hover:shadow-md transition-all">
+            <Icon name="speaker" size={14} color="#fff" /> Listen
+          </button>
         </div>
-      )}
 
-      <h1 className="headline text-3xl font-bold leading-tight text-slate-900 md:text-4xl">
-        {tr.title}
-      </h1>
-      {tr.subtitle && (
-        <p className="mt-3 text-lg text-slate-600">{tr.subtitle}</p>
-      )}
+        <Cover cover={a.cover} height={340} radius={12} className="w-full" />
 
-      <div className="mt-4 flex items-center gap-2 text-sm text-slate-500">
-        <span>{formatDate(publishedAt)}</span>
-        <span>·</span>
-        <span>{formatNumber(article.viewCount)} views</span>
+        <div className="text-[15px] leading-[1.7] text-[#1a1c1c] dark:text-[#a0a0a0] mt-5.5 font-medium transition-colors">
+          {a.excerpt || 'A developing story from the TMN newsroom.'}
+        </div>
+
+        <div className="my-[22px] mb-[18px]">
+          <ActionRow article={a} />
+        </div>
+
+        {/* author card */}
+        <div className="flex items-center justify-between p-3.5 rounded-2xl bg-[var(--bg-soft)] dark:bg-[#1C1C1C] mb-[22px] shadow-sm transition-colors">
+          <div className="flex items-center gap-3">
+            <div className="w-[42px] h-[42px] rounded-full overflow-hidden border border-black/5 dark:border-white/10">
+              <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Felix" className="w-full h-full object-cover" alt="Author" />
+            </div>
+            <div>
+              <div className="font-bold text-[14px] text-[#1a1c1c] dark:text-white transition-colors">{(a as any).author?.name || 'Alex Rivera'}</div>
+              <div className="text-[11.5px] text-[var(--muted)]">{(a as any).author?.role || 'Senior Tech Editor • 6 min read'}</div>
+            </div>
+          </div>
+          <button 
+            onClick={() => setFollowing(!following)} 
+            className={`py-2 px-4 rounded-full text-[12px] font-bold transition-all ${
+              following 
+                ? 'bg-white dark:bg-transparent text-[var(--red)] border border-[var(--red)]' 
+                : 'bg-[var(--red)] text-white shadow-sm'
+            }`}
+          >
+            {following ? 'Following' : '+ Follow'}
+          </button>
+        </div>
+
+        {/* body */}
+        <div className="text-[15px] leading-[1.75] text-[#1a1c1c] dark:text-white whitespace-pre-wrap text-balance transition-colors">
+          {(a.body || '').split('\n\n').map((p, i) => (
+            <React.Fragment key={i}>
+              <p className="mb-[18px]">{p}</p>
+              {i === 0 && (a as any).quote && <Quote text={(a as any).quote} />}
+              {i === 1 && (
+                <div className="my-5">
+                  <Cover cover={a.cover} height={300} radius={12} className="w-full" />
+                  <div className="text-center text-[12px] italic text-[var(--muted)] mt-4">
+                    Digital workspaces are becoming the new town squares for the next generation.
+                  </div>
+                </div>
+              )}
+            </React.Fragment>
+          ))}
+        </div>
+
+        {/* comments placeholder */}
+        <div className="mt-9">
+          <div className="epilogue font-semibold text-xl mb-2 text-[#1a1c1c] dark:text-white transition-colors">Comments</div>
+          <div className="flex items-center gap-2.5 mt-5.5 py-2.5 px-4 rounded-full border border-black/10 dark:border-white/10 bg-white dark:bg-[#1C1C1C] shadow-sm transition-colors">
+            <Icon name="plus" size={18} color="#999" />
+            <input 
+              placeholder="Add to the discussion..." 
+              className="flex-1 border-none outline-none bg-transparent text-[13.5px] py-1.5 text-[#1a1c1c] dark:text-white placeholder:text-gray-400"
+            />
+            <button className="text-[18px]">😊</button>
+            <button className="w-8.5 h-8.5 rounded-full bg-[var(--red)] text-white flex items-center justify-center hover:shadow-md transition-all">
+              <Icon name="send" size={14} color="#fff" />
+            </button>
+          </div>
+        </div>
       </div>
 
-      {cover && (
-        <div className="relative mt-6 aspect-[16/9] w-full overflow-hidden rounded-xl bg-slate-100">
-          <Image
-            src={cover.url}
-            alt={tr.title}
-            fill
-            priority
-            className="object-cover"
-            sizes="(max-width: 768px) 100vw, 768px"
-          />
+      {/* Related */}
+      <div className="mt-12 pt-6 border-t border-black/5 dark:border-white/5 transition-colors">
+        <div className="epilogue font-semibold text-xl mb-3.5 text-center md:text-left text-[#1a1c1c] dark:text-white transition-colors">Related stories</div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          {related.map(r => <ArticleRow key={r.id} article={r} onOpen={onOpen} />)}
         </div>
-      )}
-
-      <div className="mt-6">
-        <ArticleBody html={tr.body} />
       </div>
-
-      <hr className="my-8 border-slate-200" />
-
-      <ArticleActions
-        articleId={article.id}
-        initialLikes={article.likeCount}
-        initialDislikes={article.dislikeCount}
-      />
-
-      <hr className="my-8 border-slate-200" />
-
-      <CommentThread articleId={article.id} canComment={Boolean(user)} />
-    </article>
+    </div>
   );
 }
