@@ -4,7 +4,7 @@ import React from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { Cover, SourceDot, ActionRow, ArticleRow } from './ArticleComponents';
 import { TopicTile } from './HomeWidgets';
-import { ARTICLES as AR, SOURCES } from '@/lib/mock-data';
+import { SOURCES } from '@/lib/mock-data';
 
 export const FeedHero = ({ article, onOpen }: any) => (
   <div
@@ -19,10 +19,10 @@ export const FeedHero = ({ article, onOpen }: any) => (
         {/* Top Info */}
         <div className="absolute top-3 left-3 right-3 flex justify-between items-start z-10">
           <div className="flex items-center gap-1.5 text-white/90 text-[11px] font-medium drop-shadow-md">
-            <div className="w-5 h-5 rounded-full bg-black flex items-center justify-center">
-              <Icon name="apple" size={12} color="#fff" />
-            </div>
-            {article.src}.com • {article.time}
+            <SourceDot src={article.src} size={18} article={article} />
+            {(article?.original?.author?.role === 'contributor' && article?.original?.author?.name)
+              ? article.original.author.name
+              : (article.src === 'tmn' ? 'tmn.news' : `${article.src}.com`)} • {article.time}
           </div>
           <div className="bg-[var(--red)] p-1.5 rounded-[4px] shadow-sm">
             <Icon name="check" size={10} color="#fff" stroke={3} />
@@ -44,13 +44,8 @@ export const FeedHero = ({ article, onOpen }: any) => (
       </div>
 
       <div className="pt-3 pb-4">
-        <div className="flex items-center justify-between mb-3 px-1">
-          <div className="flex items-center gap-4">
-            <button className="flex items-center gap-1.5 text-[#1a1c1c] dark:text-white font-bold text-[13px] transition-colors"><Icon name="thumbs-up" size={18} stroke={1.5} /> 12.4k</button>
-            <button className="text-[#1a1c1c] dark:text-white transition-colors"><Icon name="thumbs-down" size={18} stroke={1.5} /></button>
-            <button className="flex items-center gap-1.5 text-[#1a1c1c] dark:text-white font-bold text-[13px] transition-colors"><Icon name="message-square" size={18} stroke={1.5} /> 842</button>
-          </div>
-          <button className="text-[#1a1c1c] dark:text-white transition-colors"><Icon name="share" size={18} stroke={1.5} /></button>
+        <div className="pt-1.5 pb-2 transition-colors border-t border-black/5 dark:border-white/5 mt-1 px-1">
+          <ActionRow article={article} />
         </div>
         <div className="text-[14px] leading-[1.5] text-[#333] dark:text-[#a0a0a0] line-clamp-2 px-1 transition-colors">
           {article.excerpt}...<span className="text-[var(--muted)]">more</span>
@@ -64,8 +59,12 @@ export const FeedHero = ({ article, onOpen }: any) => (
     </div>
     <div className="hidden md:flex flex-col">
       <div className="flex items-center gap-2 mb-2.5">
-        <SourceDot src={article.src} size={20} />
-        <span className="text-[13px] font-semibold text-[#1a1c1c] dark:text-white transition-colors">{(SOURCES[article.src] || {}).name}</span>
+        <SourceDot src={article.src} size={20} article={article} />
+        <span className="text-[13px] font-semibold text-[#1a1c1c] dark:text-white transition-colors">
+          {(article?.original?.author?.role === 'contributor' && article?.original?.author?.name)
+            ? article.original.author.name
+            : (SOURCES[article.src] || { name: 'tmn.news' }).name}
+        </span>
         <Icon name="check" size={12} color="var(--red)" />
       </div>
       <div className="font-bold text-2xl leading-[1.2] text-balance text-[#1a1c1c] dark:text-white transition-colors">{article.title}</div>
@@ -79,20 +78,26 @@ export const FeedHero = ({ article, onOpen }: any) => (
   </div>
 );
 
-export const RelatedSection = ({ onOpen }: any) => {
+export const RelatedSection = ({ onOpen, articles = [] }: any) => {
+  if (articles.length === 0) return null;
+
+  // Simple grouping from whatever articles we have
   const groups = {
-    'India': [AR[14], AR[1], AR[2], AR[3]],
-    'World': [AR[14], AR[1], AR[2], AR[3]],
-    'Technology': [AR[6], AR[7], AR[2], AR[3]],
-    'Science': [AR[14], AR[1], AR[2], AR[3]],
-    'Entertainment': [AR[8], AR[9], AR[10], AR[11]],
-    'Sports': [AR[8], AR[9], AR[10], AR[11]],
+    'India': articles.slice(0, 4),
+    'World': articles.slice(4, 8),
+    'Technology': articles.slice(8, 12),
+    'Sports': articles.slice(12, 16),
   };
+
+  // Only render groups that actually have articles
+  const activeGroups = Object.entries(groups).filter(([k, v]) => v && v.length > 0);
+  if (activeGroups.length === 0) return null;
+
   return (
     <div className="mt-[30px] pt-6 border-t border-black/5">
       <div className="font-bold text-xl mb-[18px]">Recommended stories</div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-[18px]">
-        {Object.entries(groups).map(([k, v]) => (
+        {activeGroups.map(([k, v]) => (
           <TopicTile key={k} title={k} articles={v} onOpen={onOpen} onCategory={() => {}} />
         ))}
       </div>

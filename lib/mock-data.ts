@@ -1,4 +1,5 @@
 export const SOURCES: Record<string, { name: string; letter: string; bg: string }> = {
+  tmn:         { name: 'tmn.news',          letter: 'T', bg: '#E31B23' },
   applefans:   { name: 'applefans.com',     letter: 'A', bg: '#0B0B0B' },
   tataipl:     { name: 'tataipl.com',       letter: 'IPL', bg: '#1F46AC' },
   anthropic:   { name: 'anthropic.com',     letter: 'A', bg: '#D97757' },

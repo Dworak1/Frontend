@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { SectionHeader, CompactRow, Cover, SourceLine, SourceDot } from './ArticleComponents';
-import { ARTICLES as A, SPORTS_FIXTURE, STANDINGS } from '@/lib/mock-data';
+import { SPORTS_FIXTURE, STANDINGS } from '@/lib/mock-data';
 
 export const HeroCarousel = ({ articles, onOpen }: any) => {
   const [i, setI] = useState(0);
@@ -25,9 +25,11 @@ export const HeroCarousel = ({ articles, onOpen }: any) => {
 
         {/* source info top left */}
         <div className="absolute top-3 left-3 md:top-4 md:left-4 flex items-center gap-2 bg-black/40 backdrop-blur-md py-1 md:py-1.5 px-2.5 md:px-3 rounded-full border border-white/20">
-          <SourceDot src={a.src} size={16} />
+          <SourceDot src={a.src} size={16} article={a} />
           <div className="text-[10px] md:text-[11.5px] font-medium text-white/90 shadow-sm">
-            {a.src}.com <span className="opacity-60 ml-1">• 3mins ago</span>
+            {(a.original?.author?.role === 'contributor' && a.original?.author?.name)
+              ? a.original.author.name
+              : (a.src === 'tmn' ? 'tmn.news' : `${a.src}.com`)}{a.time && <span className="opacity-60 ml-1">• {a.time}</span>}
           </div>
         </div>
 
@@ -47,14 +49,14 @@ export const HeroCarousel = ({ articles, onOpen }: any) => {
             <div className="flex gap-3 md:gap-[18px] items-center text-[12px] md:text-[13px] font-bold">
               <span className="flex items-center gap-1 md:gap-1.5 hover:text-white transition-colors">
                 <Icon name="thumbs-up" size={16} color="#fff" />
-                {a.likes || '12.4k'}
+                {a.likes || '0'}
               </span>
               <span className="hover:text-white transition-colors">
                 <Icon name="thumbs-down" size={16} color="#fff" />
               </span>
               <span className="flex items-center gap-1 md:gap-1.5 hover:text-white transition-colors">
                 <Icon name="comment" size={16} color="#fff" />
-                {a.comments || 842}
+                {a.comments || 0}
               </span>
             </div>
             <button className="hover:scale-110 transition-transform">
@@ -78,41 +80,44 @@ export const HeroCarousel = ({ articles, onOpen }: any) => {
   );
 };
 
-export const TopStoriesCard = ({ onOpen }: any) => {
-  const articles = [A[0], A[1], A[3], A[8], A[14]];
+export const TopStoriesCard = ({ articles = [], onOpen, onAction }: any) => {
+  const list = articles;
+  if (list.length === 0) return null;
   return (
     <div className="bg-[var(--bg-soft)] rounded-[18px] p-3.5 md:p-[18px]">
-      <SectionHeader title="Top stories" onAction={() => { }} />
-      <HeroCarousel articles={articles} onOpen={onOpen} />
+      <SectionHeader title="Top stories" onAction={onAction} />
+      <HeroCarousel articles={list} onOpen={onOpen} />
     </div>
   );
 };
 
-export const MostRecentCard = ({ onOpen }: any) => {
-  const list = [A[14], A[1], A[2], A[3], A[7]];
+export const MostRecentCard = ({ articles = [], onOpen, onAction }: any) => {
+  const list = articles;
+  if (list.length === 0) return null;
   return (
     <div className="bg-[var(--bg-soft)] rounded-[18px] p-3.5 md:p-[18px]">
-      <SectionHeader title="Most recent" onAction={() => { }} />
+      <SectionHeader title="Most recent" onAction={onAction} />
       <div className="flex flex-col">
-        {list.map((a, idx) => (
-          <CompactRow key={a.id} article={a} onOpen={onOpen} withImage={true} />
+        {list.map((a: any, idx: number) => (
+          <CompactRow key={a.id || idx} article={a} onOpen={onOpen} withImage={true} />
         ))}
       </div>
     </div>
   );
 };
 
-export const LocalStoriesCard = ({ onOpen }: any) => {
-  const list = [A[1], A[2], A[3], A[4], A[5], A[14]];
+export const LocalStoriesCard = ({ articles = [], onOpen, onAction }: any) => {
+  const list = articles;
+  if (list.length === 0) return null;
   return (
     <div className="bg-[var(--bg-soft)] rounded-[18px] py-3.5 px-4 md:py-[18px] md:px-5">
-      <SectionHeader title="Local stories" onAction={() => { }} />
+      <SectionHeader title="Local stories" onAction={onAction} />
       <div className="scroll-x flex gap-3.5 pb-1">
-        {list.map(a => (
-          <div key={a.id} onClick={() => onOpen?.(a)} className="flex-[0_0_220px] cursor-pointer group">
+        {list.map((a: any, idx: number) => (
+          <div key={a.id || idx} onClick={() => onOpen?.(a)} className="flex-[0_0_220px] cursor-pointer group">
             <Cover cover={a.cover} height={110} radius={10} className="group-hover:opacity-90 transition-opacity" />
             <div className="pt-2 px-1">
-              <SourceLine src={a.src} size={14} fontSize={10.5} />
+              <SourceLine src={a.src} size={14} fontSize={10.5} article={a} />
               <div className="font-bold text-[12.5px] leading-[1.3] mt-1.5 text-balance line-clamp-3">
                 {a.title}
               </div>

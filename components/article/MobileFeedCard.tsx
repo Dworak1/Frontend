@@ -1,18 +1,194 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/ui/Icon';
 import { SOURCES } from '@/lib/mock-data';
+import { useAuthStore } from '@/lib/stores/authStore';
+import { SourceDot } from './ArticleComponents';
 
 interface MobileFeedCardProps {
   article: any;
   onOpen?: (article: any) => void;
 }
 
+let cachedBookmarks: any[] | null = null;
+let bookmarksPromise: Promise<any[]> | null = null;
+let lastUserId: string | null = null;
+
+async function getBookmarks(userId: string): Promise<any[]> {
+  if (lastUserId !== userId) {
+    cachedBookmarks = null;
+    bookmarksPromise = null;
+    lastUserId = userId;
+  }
+  if (cachedBookmarks) return cachedBookmarks;
+  if (!bookmarksPromise) {
+    bookmarksPromise = fetch('/api/bookmarks')
+      .then(res => res.json())
+      .then(body => {
+        const list = body.data || [];
+        cachedBookmarks = list;
+        return list;
+      })
+      .catch(err => {
+        console.error("Failed to check saved state:", err);
+        bookmarksPromise = null; // Reset on error
+        return [];
+      });
+  }
+  return bookmarksPromise;
+}
+
 export function MobileFeedCard({ article, onOpen }: MobileFeedCardProps) {
+  const router = useRouter();
+  const user = useAuthStore((s) => s.user);
   const source = SOURCES[article.src] || { name: article.src, letter: article.src[0].toUpperCase(), bg: '#000' };
+
+  const displayName = (article.original?.author?.role === 'contributor' && article.original?.author?.name)
+    ? article.original.author.name
+    : source.name;
+
+  const displayLetter = (article.original?.author?.role === 'contributor' && article.original?.author?.name)
+    ? article.original.author.name[0].toUpperCase()
+    : source.letter;
+
+  const [liked, setLiked] = useState(false);
+  const [disliked, setDisliked] = useState(false);
+  const [likesCount, setLikesCount] = useState(Number(article.likes) || 0);
+  const [bookmarked, setBookmarked] = useState(false);
+
+  // Sync state with backend dynamically on mount and whenever user changes
+  useEffect(() => {
+    if (!article.id) return;
+    
+    if (article.original?.userReaction === 'like') {
+      setLiked(true);
+    } else if (article.original?.userReaction === 'dislike') {
+      setDisliked(true);
+    }
+
+    if (!user) return;
+    const userId = user.id;
+
+    async function checkSavedState() {
+      const savedList = await getBookmarks(userId);
+      const isSaved = (savedList || []).some((b: any) => b.articleId === article.id || b.id === article.id);
+      setBookmarked(isSaved);
+    }
+    checkSavedState();
+  }, [article.id, user?.id]);
+
+  const handleLike = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!user) {
+      router.push('/login');
+      return;
+    }
+
+    const nextLiked = !liked;
+    setLiked(nextLiked);
+    if (nextLiked) {
+      setDisliked(false);
+    }
+    setLikesCount(prev => nextLiked ? prev + 1 : Math.max(0, prev - 1));
+
+    try {
+      const res = await fetch(`/api/articles/${article.id}/reactions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: nextLiked ? 'like' : 'none' }),
+      });
+      if (res.ok) {
+        const body = await res.json();
+        setLiked(body.data.userReaction === 'like');
+        setDisliked(body.data.userReaction === 'dislike');
+        setLikesCount(body.data.likeCount);
+      }
+    } catch (err) {
+      console.error("Like toggle failed:", err);
+    }
+  };
+
+  const handleDislike = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!user) {
+      router.push('/login');
+      return;
+    }
+
+    const nextDisliked = !disliked;
+    setDisliked(nextDisliked);
+    if (nextDisliked) {
+      if (liked) {
+        setLiked(false);
+        setLikesCount(prev => Math.max(0, prev - 1));
+      }
+    }
+
+    try {
+      const res = await fetch(`/api/articles/${article.id}/reactions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: nextDisliked ? 'dislike' : 'none' }),
+      });
+      if (res.ok) {
+        const body = await res.json();
+        setLiked(body.data.userReaction === 'like');
+        setDisliked(body.data.userReaction === 'dislike');
+        setLikesCount(body.data.likeCount);
+      }
+    } catch (err) {
+      console.error("Dislike toggle failed:", err);
+    }
+  };
+
+  const handleBookmark = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!user) {
+      router.push('/login');
+      return;
+    }
+
+    const nextBookmarked = !bookmarked;
+    setBookmarked(nextBookmarked);
+
+    try {
+      const res = await fetch(`/api/bookmarks/${article.id}`, {
+        method: nextBookmarked ? 'POST' : 'DELETE',
+      });
+      if (!res.ok) {
+        setBookmarked(!nextBookmarked);
+      }
+    } catch (err) {
+      console.error("Bookmark toggle failed:", err);
+      setBookmarked(!nextBookmarked);
+    }
+  };
+
+  const handleShare = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const url = `${window.location.origin}/article/${article.id}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: article.title,
+          url,
+        });
+      } catch (err) {
+        // ignore
+      }
+    } else {
+      try {
+        await navigator.clipboard.writeText(url);
+        alert('✨ Story link copied to clipboard!');
+      } catch {
+        alert(url);
+      }
+    }
+  };
 
   return (
     <div
-      className="w-full flex flex-col mb-8 bg-white dark:bg-black border-b border-[#F5F5F5] dark:border-white/5 pb-8 transition-colors duration-300"
+      className="w-full flex flex-col mb-8 bg-white dark:bg-black border-b border-[#F5F5F5] dark:border-white/5 pb-8 transition-colors duration-300 cursor-pointer"
       onClick={() => onOpen?.(article)}
     >
       {/* Image & Overlays */}
@@ -28,14 +204,9 @@ export function MobileFeedCard({ article, onOpen }: MobileFeedCardProps) {
 
           {/* Top-Left: Source Badge */}
           <div className="absolute top-[14px] left-[14px] flex items-center gap-[5px] z-10">
-            <div
-              className="w-[19px] h-[19px] rounded-full flex items-center justify-center text-white text-[9px] font-bold shrink-0 overflow-hidden"
-              style={{ backgroundColor: source.bg }}
-            >
-              {source.name === 'applefans.com' ? <Icon name="apple" size={12} color="#fff" /> : source.letter}
-            </div>
+            <SourceDot src={article.src} size={19} article={article} />
             <span className="text-white text-[10px] font-bold leading-[15px] drop-shadow-sm">
-              {source.name}{' '}
+              {displayName}{' '}
               <span className="opacity-80 font-normal ml-0.5">
                 • {article.time.split(' •')[0].replace('minutes', 'mins').replace(' hours', 'h').replace(' hour', 'h')}
               </span>
@@ -44,12 +215,14 @@ export function MobileFeedCard({ article, onOpen }: MobileFeedCardProps) {
 
           {/* Top-Right: Bookmark icon */}
           <button
-            className="absolute top-4 right-4 text-[var(--red)] z-10"
-            onClick={(e) => {
-              e.stopPropagation();
-            }}
+            className="absolute top-4 right-4 z-10"
+            onClick={handleBookmark}
           >
-            <Icon name="bookmark-fill" size={24} color="var(--red)" />
+            <Icon 
+              name={bookmarked ? "bookmark-fill" : "bookmark"} 
+              size={24} 
+              color={bookmarked ? "var(--red)" : "white"} 
+            />
           </button>
 
           {/* Bottom-Left Content */}
@@ -71,30 +244,54 @@ export function MobileFeedCard({ article, onOpen }: MobileFeedCardProps) {
       <div className="px-4 py-3 flex flex-col gap-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-12 text-[#1a1c1c] dark:text-white transition-colors">
-            <div className="flex items-center gap-2.5 ml-1.5">
-              <Icon name="thumbs-up" size={20} color="currentColor" stroke={2.5} />
-              <span className="text-[14px] font-extrabold tracking-tight">{article.likes || '12.4k'}</span>
-            </div>
+            {/* Likes */}
+            <button 
+              className="flex items-center gap-2.5 ml-1.5 active:scale-95 transition-transform" 
+              onClick={handleLike}
+            >
+              <Icon 
+                name={liked ? "thumbs-up-fill" : "thumbs-up"} 
+                size={20} 
+                color={liked ? "#DB0D14" : "currentColor"} 
+                stroke={liked ? 0 : 2} 
+              />
+              <span className={`text-[14px] font-extrabold tracking-tight ${liked ? 'text-[#DB0D14]' : ''}`}>
+                {likesCount}
+              </span>
+            </button>
+            
+            {/* Dislikes (Unlike) */}
             <button
-              className="flex items-center"
+              className="flex items-center active:scale-95 transition-transform"
+              onClick={handleDislike}
+            >
+              <Icon 
+                name={disliked ? "thumbs-down-fill" : "thumbs-down"} 
+                size={20} 
+                color={disliked ? "#DB0D14" : "currentColor"} 
+                stroke={disliked ? 0 : 2} 
+              />
+            </button>
+
+            {/* Comments Count */}
+            <div 
+              className="flex items-center gap-2.5 cursor-pointer active:scale-95 transition-transform"
               onClick={(e) => {
                 e.stopPropagation();
+                onOpen?.(article);
               }}
             >
-              <Icon name="thumbs-down" size={20} color="currentColor" stroke={2.5} />
-            </button>
-            <div className="flex items-center gap-2.5">
-              <Icon name="comment" size={20} color="currentColor" stroke={2.5} />
-              <span className="text-[14px] font-extrabold tracking-tight">{article.comments || 842}</span>
+              <Icon name="comment" size={20} color="currentColor" stroke={2} />
+              <span className="text-[14px] font-extrabold tracking-tight">{article.comments || 0}</span>
             </div>
           </div>
+
+          {/* Share */}
           <button
-            className="flex items-center"
-            onClick={(e) => {
-              e.stopPropagation();
-            }}
+            className="flex items-center active:scale-95 transition-transform"
+            onClick={handleShare}
           >
-            <Icon name="share" size={20} color="currentColor" stroke={2.5} className="text-[#1a1c1c] dark:text-white transition-colors" />
+            <Icon name="share" size={20} color="currentColor" stroke={2} className="text-[#1a1c1c] dark:text-white transition-colors" />
           </button>
         </div>
 

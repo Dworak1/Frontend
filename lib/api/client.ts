@@ -1,7 +1,7 @@
 import ky, { type KyInstance, HTTPError } from "ky";
 import { SESSION_COOKIE_NAME } from "@/lib/utils/cluster";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
 
 export class ApiError extends Error {
   constructor(

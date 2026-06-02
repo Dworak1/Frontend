@@ -11,3 +11,7 @@ export async function listLocations(api: KyInstance): Promise<LocationItem[]> {
 export async function listCategories(api: KyInstance): Promise<Category[]> {
   return unwrap<Category[]>(api.get("categories"));
 }
+
+export async function createLocation(api: KyInstance, name: string): Promise<LocationItem> {
+  return unwrap<LocationItem>(api.post("locations", { json: { name } }));
+}

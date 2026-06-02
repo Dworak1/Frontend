@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import { browserApi } from "@/lib/api/client";
 import { reactToArticle } from "@/lib/api/reactions";
 import { addBookmark, removeBookmark } from "@/lib/api/bookmarks";
+import { useAuthStore } from "@/lib/stores/authStore";
 import { cn } from "@/lib/utils/cn";
 
 type Props = {
@@ -25,10 +27,19 @@ export function ArticleActions({
   const [reaction, setReaction] = useState<"like" | "dislike" | null>(null);
   const [bookmarked, setBookmarked] = useState(initialBookmarked);
 
+  const user = useAuthStore(s => s.user);
+  const router = useRouter();
+
   const reactMut = useMutation({
-    mutationFn: (type: "like" | "dislike") =>
-      reactToArticle(browserApi(), articleId, type),
+    mutationFn: async (type: "like" | "dislike") => {
+      if (!user) {
+        router.push('/login');
+        throw new Error('Not authenticated');
+      }
+      return reactToArticle(browserApi(), articleId, type);
+    },
     onMutate: (type) => {
+      if (!user) return; // Wait for redirect
       const prev = reaction;
       setReaction(type);
       if (type === "like") {
@@ -40,19 +51,27 @@ export function ArticleActions({
       }
     },
     onSuccess: (data) => {
-      setLikes(data.likeCount);
-      setDislikes(data.dislikeCount);
+      if (data) {
+        setLikes(data.likeCount);
+        setDislikes(data.dislikeCount);
+      }
     },
   });
 
   const bookmarkMut = useMutation({
     mutationFn: async () => {
+      if (!user) {
+        router.push('/login');
+        throw new Error('Not authenticated');
+      }
       const api = browserApi();
       if (bookmarked) await removeBookmark(api, articleId);
       else await addBookmark(api, articleId);
       return !bookmarked;
     },
-    onMutate: () => setBookmarked((v) => !v),
+    onMutate: () => {
+      if (user) setBookmarked((v) => !v);
+    },
     onError: () => setBookmarked((v) => !v),
   });
 

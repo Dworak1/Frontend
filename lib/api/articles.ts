@@ -23,6 +23,7 @@ export type ArticleSubmitInput = {
   body: string;
   categoryId: string;
   locationId?: string | null;
+  coverImage?: { url: string; key: string };
   media?: { url: string; type: "image" | "video"; key: string }[];
   tags?: string[];
   whatsappShare?: boolean;

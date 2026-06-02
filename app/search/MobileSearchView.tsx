@@ -1,13 +1,15 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/ui/Icon';
 import type { Article } from '@/lib/types/api';
-import { ARTICLES, SOURCES } from '@/lib/mock-data';
+import { SOURCES } from '@/lib/mock-data';
 
 interface MobileSearchViewProps {
   results: Article[];
   q?: string;
+  topStories?: any[];
 }
 
 const CATEGORIES = [
@@ -37,7 +39,7 @@ const TRENDING_TOPICS = [
   { cat: 'Trending in Politics', topic: '#HaarKumar' },
 ];
 
-export const MobileSearchView: React.FC<MobileSearchViewProps> = ({ results, q }) => {
+export const MobileSearchView: React.FC<MobileSearchViewProps> = ({ results, q, topStories = [] }) => {
   const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
@@ -45,7 +47,7 @@ export const MobileSearchView: React.FC<MobileSearchViewProps> = ({ results, q }
     return () => clearTimeout(timer);
   }, []);
 
-  const topStories = ARTICLES.slice(0, 5);
+  const router = useRouter();
 
   return (
     <div 
@@ -62,6 +64,7 @@ export const MobileSearchView: React.FC<MobileSearchViewProps> = ({ results, q }
             {CATEGORIES.map((cat, index) => (
               <button
                 key={cat.id}
+                onClick={() => router.push(cat.id === 'trending' ? '/' : `/category/${cat.id.replace(/-\d+$/, '')}`)}
                 className={`animate-tag-stagger flex items-center justify-center h-[30px] px-[14px] py-[6px] rounded-full text-[11px] leading-[9px] uppercase transition-all duration-200 active:scale-95 ${
                   cat.active 
                     ? 'font-normal bg-[#DB0D14] text-white shadow-[0_5.7px_8.6px_-1.7px_rgba(185,0,20,0.2),0_2.3px_3.4px_-2.3px_rgba(185,0,20,0.2)]' 
@@ -93,13 +96,22 @@ export const MobileSearchView: React.FC<MobileSearchViewProps> = ({ results, q }
           </div>
         </div>
 
-        {/* Component 4: "Top stories for you" List */}
+        {topStories && topStories.length > 0 && (
         <div className="px-4 mt-10 pb-24">
           <h2 className="text-[20px] font-bold leading-[20px] text-[#1a1c1c] dark:text-white mb-6 epilogue transition-colors">Top stories for you</h2>
           
           <div className="flex flex-col gap-[10px]">
             {topStories.map((article) => {
               const source = SOURCES[article.src] || { name: article.src, letter: '?', bg: '#000' };
+
+              const displayName = (article.original?.author?.role === 'contributor' && article.original?.author?.name)
+                ? article.original.author.name
+                : source.name;
+
+              const displayLetter = (article.original?.author?.role === 'contributor' && article.original?.author?.name)
+                ? article.original.author.name[0].toUpperCase()
+                : source.letter;
+
               return (
                 <div 
                   key={article.id} 
@@ -117,9 +129,9 @@ export const MobileSearchView: React.FC<MobileSearchViewProps> = ({ results, q }
                         className="w-[19px] h-[19px] rounded-full flex items-center justify-center text-white text-[9px] font-bold shrink-0"
                         style={{ backgroundColor: source.bg }}
                       >
-                        {source.name === 'applefans.com' ? <Icon name="apple" size={10} color="white" /> : source.letter}
+                        {displayName === 'applefans.com' ? <Icon name="apple" size={10} color="white" /> : displayLetter}
                       </div>
-                      <span className="text-[10px] font-normal leading-[12px] text-[#1a1c1c] dark:text-white transition-colors truncate">{source.name}</span>
+                      <span className="text-[10px] font-normal leading-[12px] text-[#1a1c1c] dark:text-white transition-colors truncate">{displayName}</span>
                     </div>
                     
                     <h3 className="text-[12px] font-bold leading-[18px] text-[#1a1c1c] dark:text-white line-clamp-2 transition-colors">
@@ -135,6 +147,7 @@ export const MobileSearchView: React.FC<MobileSearchViewProps> = ({ results, q }
             })}
           </div>
         </div>
+        )}
       </div>
     </div>
   );

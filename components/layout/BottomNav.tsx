@@ -1,18 +1,32 @@
 'use client';
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
+import { useAuthStore } from "@/lib/stores/authStore";
 
 export function BottomNav() {
   const pathname = usePathname();
+  const router = useRouter();
+  const user = useAuthStore(s => s.user);
 
   const navItems = [
-    { key: '/', label: 'Home', icon: 'home' },
-    { key: '/search', label: 'Search', icon: 'search-nav' },
-    { key: '/bookmarks', label: 'Saved', icon: 'bookmark' },
-    { key: '/profile', label: 'You', icon: 'user' },
+    { key: '/', label: 'Home', icon: 'home', protected: false },
+    { key: '/search', label: 'Search', icon: 'search-nav', protected: false },
+    { key: '/bookmarks', label: 'Saved', icon: 'bookmark', protected: true },
+    { key: '/profile', label: 'You', icon: 'user', protected: true },
   ];
+
+  const handleProtectedAction = (e: React.MouseEvent<HTMLAnchorElement>, isProtected: boolean) => {
+    if (isProtected && !user) {
+      e.preventDefault();
+      router.push('/login');
+    }
+  };
+
+  if (pathname === "/profile/interests") {
+    return null;
+  }
 
   return (
     <nav className="md:hidden fixed inset-x-0 bottom-0 bg-white/95 dark:bg-black backdrop-blur-md border-t border-[#EAEAEA] dark:border-[#333333] px-8 py-3 z-[9999] flex justify-between items-center pb-[calc(12px+env(safe-area-inset-bottom))] transition-colors duration-300">
@@ -22,6 +36,7 @@ export function BottomNav() {
           <Link 
             key={item.key} 
             href={item.key} 
+            onClick={(e) => handleProtectedAction(e, item.protected)}
             className="flex flex-col items-center gap-1 group transition-colors"
           >
             <Icon 

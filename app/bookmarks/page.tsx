@@ -6,9 +6,19 @@ import { Icon } from '@/components/ui/Icon';
 import { ArticleRow } from '@/components/article/ArticleComponents';
 import { MobileFeedCard } from '@/components/article/MobileFeedCard';
 import { ARTICLES as AR, SOURCES } from '@/lib/mock-data';
+import { formatRelative } from '@/lib/utils/format';
 
 const SavedListCard = ({ article, onOpen }: { article: any, onOpen: (a: any) => void }) => {
   const source = SOURCES[article.src] || { name: article.src, letter: '?', bg: '#000' };
+
+  const displayName = (article.original?.author?.role === 'contributor' && article.original?.author?.name)
+    ? article.original.author.name
+    : source.name;
+
+  const displayLetter = (article.original?.author?.role === 'contributor' && article.original?.author?.name)
+    ? article.original.author.name[0].toUpperCase()
+    : source.letter;
+
   return (
     <div 
       onClick={() => onOpen(article)}
@@ -27,10 +37,10 @@ const SavedListCard = ({ article, onOpen }: { article: any, onOpen: (a: any) => 
             className="w-[18px] h-[18px] rounded-full flex items-center justify-center text-white text-[9px] font-bold overflow-hidden"
             style={{ backgroundColor: source.bg }}
           >
-            {source.name === 'applefans.com' ? <Icon name="apple" size={10} color="white" /> : source.letter}
+            {displayName === 'applefans.com' ? <Icon name="apple" size={10} color="white" /> : displayLetter}
           </div>
           <span className="text-[11px] font-medium text-black dark:text-gray-300 truncate max-w-[140px] transition-colors">
-            {source.name}
+            {displayName}
           </span>
         </div>
 
@@ -42,7 +52,7 @@ const SavedListCard = ({ article, onOpen }: { article: any, onOpen: (a: any) => 
         {/* Bottom meta */}
         <div className="mt-auto">
           <span className="text-[10px] text-[#8e8e8e] font-normal">
-            {article.time.split(' •')[0]} ago • by {article.author || 'TMN News'}
+            {article.time.split(' •')[0]} • by {article.author || 'TMN News'}
           </span>
         </div>
 
@@ -59,12 +69,63 @@ export default function SavedPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const viewMode = searchParams?.get('view') || 'list';
-  const [searchValue, setSearchValue] = useState("");
+  const [savedArticles, setSavedArticles] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const open = (a: any) => router.push(`/article/${a.id}`);
 
-  // For prototype, we'll just show some articles
-  const savedArticles = AR.slice(0, 12);
+  React.useEffect(() => {
+    async function loadBookmarks() {
+      try {
+        const res = await fetch('/api/bookmarks');
+        if (res.status === 401) {
+          router.push('/login');
+          return;
+        }
+        if (!res.ok) throw new Error('Failed to load bookmarks');
+        const body = await res.json();
+        
+        const rawBookmarks = body.data || [];
+        const mapped = rawBookmarks.map((item: any, index: number) => {
+          const art = item.article;
+          if (!art) return null;
+          const tr = art.translations?.en || art.translations?.mr || art.translations?.hi || Object.values(art.translations || {})[0] || {};
+          return {
+            id: art.id,
+            src: 'tmn',
+            cover: art.coverImage?.url || art.media?.[0]?.url || 'https://images.unsplash.com/photo-1555848962-6e79363ec58f',
+            title: tr.title || 'Untitled Story',
+            excerpt: tr.brief || 'Read the full story on TMN News...',
+            body: tr.body || '',
+            time: formatRelative(art.approvedAt || art.createdAt),
+            author: art.author?.name || 'Staff Writer',
+            tag: art.tags?.[0] || 'SAVED',
+            cat: 'General',
+            likes: String(art.likeCount || 0),
+            comments: art.commentCount || 0,
+            original: art
+          };
+        }).filter(Boolean);
+
+        setSavedArticles(mapped);
+      } catch (err: any) {
+        setError(err.message || 'Something went wrong');
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadBookmarks();
+  }, [router]);
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center py-40 gap-3 min-h-screen bg-white dark:bg-black">
+        <div className="w-10 h-10 rounded-full border-4 border-[#E31B23]/25 border-t-[#E31B23] animate-spin" />
+        <span className="text-[13px] text-gray-500 font-medium">Loading saved articles…</span>
+      </div>
+    );
+  }
 
   return (
     <>

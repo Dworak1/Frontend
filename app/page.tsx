@@ -1,32 +1,211 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/ui/Icon';
 import { 
   TopStoriesCard, 
   MostRecentCard, 
   LocalStoriesCard, 
-  SportsWidget, 
   TopicTile 
 } from '@/components/article/HomeWidgets';
-import { ARTICLES as A, SOURCES } from '@/lib/mock-data';
+import { MobileFeedCard } from '@/components/article/MobileFeedCard';
+import { SOURCES } from '@/lib/mock-data';
+import { formatRelative } from '@/lib/utils/format';
+
+interface DbArticle {
+  id: string;
+  clusterId: string;
+  authorId: string;
+  originalLang: string;
+  categoryId: string;
+  translations: {
+    en?: { title: string; subtitle: string; brief: string; body: string };
+    mr?: { title: string; subtitle: string; brief: string; body: string };
+    hi?: { title: string; subtitle: string; brief: string; body: string };
+  };
+  coverImage?: { url: string; key: string };
+  media: { url: string; type: string; key: string }[];
+  tags: string[];
+  status: string;
+  likeCount: number;
+  viewCount: number;
+  createdAt: string;
+  approvedAt?: string;
+  author?: {
+    id: string;
+    name: string | null;
+    role: string;
+    avatar: string | null;
+  };
+}
+
+interface Category {
+  id: string;
+  nameEn: string;
+}
 
 export default function HomePage() {
   const router = useRouter();
+  const [feedArticles, setFeedArticles] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [allCategories, setAllCategories] = useState<Category[]>([]);
+  const [weather, setWeather] = useState<{
+    city: string;
+    temp: number | null;
+    tempMax: number | null;
+    tempMin: number | null;
+    icon: string;
+  }>({
+    city: 'Mumbai',
+    temp: 32,
+    tempMax: 35,
+    tempMin: 27,
+    icon: '🌤️',
+  });
+
+  useEffect(() => {
+    async function fetchWeather(lat: number, lon: number, cityName?: string) {
+      try {
+        const weatherRes = await fetch(
+          `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto`
+        );
+        if (!weatherRes.ok) throw new Error('Weather API error');
+        const weatherData = await weatherRes.json();
+        
+        const currentTemp = Math.round(weatherData.current.temperature_2m);
+        const maxTemp = Math.round(weatherData.daily.temperature_2m_max[0]);
+        const minTemp = Math.round(weatherData.daily.temperature_2m_min[0]);
+        const code = weatherData.current.weather_code;
+
+        let icon = '🌤️';
+        if (code === 0) icon = '☀️';
+        else if ([1, 2, 3].includes(code)) icon = '🌤️';
+        else if ([45, 48].includes(code)) icon = '🌫️';
+        else if ([51, 53, 55, 56, 57].includes(code)) icon = '🌧️';
+        else if ([61, 63, 65, 66, 67].includes(code)) icon = '🌧️';
+        else if ([71, 73, 75, 77].includes(code)) icon = '❄️';
+        else if ([80, 81, 82].includes(code)) icon = '🌦️';
+        else if ([85, 86].includes(code)) icon = '❄️';
+        else if ([95, 96, 99].includes(code)) icon = '⛈️';
+
+        let resolvedCity = cityName;
+        if (!resolvedCity) {
+          try {
+            const geoRes = await fetch(
+              `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`
+            );
+            if (geoRes.ok) {
+              const geoData = await geoRes.json();
+              resolvedCity = geoData.city || geoData.locality || geoData.principalSubdivision || 'Mumbai';
+              if (resolvedCity && resolvedCity.toLowerCase() === 'bhimunipatnam') {
+                resolvedCity = 'Bheemunipatnam';
+              }
+            }
+          } catch (e) {
+            console.error('Geo geocode error:', e);
+            resolvedCity = 'Mumbai';
+          }
+        }
+
+        setWeather({
+          city: resolvedCity || 'Mumbai',
+          temp: currentTemp,
+          tempMax: maxTemp,
+          tempMin: minTemp,
+          icon,
+        });
+      } catch (err) {
+        console.error('Failed to fetch weather:', err);
+      }
+    }
+
+    const defaultLat = 19.0760;
+    const defaultLon = 72.8777;
+
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const { latitude, longitude } = position.coords;
+          fetchWeather(latitude, longitude);
+        },
+        (err) => {
+          console.warn('Geolocation denied, using Mumbai fallback:', err);
+          fetchWeather(defaultLat, defaultLon, 'Mumbai');
+        },
+        { timeout: 8000 }
+      );
+    } else {
+      fetchWeather(defaultLat, defaultLon, 'Mumbai');
+    }
+  }, []);
+
+  useEffect(() => {
+    async function fetchFeed() {
+      try {
+        const catRes = await fetch('/api/categories');
+        const catBody = catRes.ok ? await catRes.json() : { data: [] };
+        const cats = Array.isArray(catBody.data) ? catBody.data : [];
+        setAllCategories(cats);
+
+        const feedRes = await fetch('/api/feed');
+        if (!feedRes.ok) throw new Error('Failed to load news feed');
+        const body = await feedRes.json();
+        const rawArticles = (body.data || []).filter((x: any) => x._type !== 'ad') as DbArticle[];
+
+        const categoryMap = new Map(cats.map((c: Category) => [c.id, c.nameEn]));
+
+        const mapped = rawArticles.map((art, index) => {
+          const tr = art.translations.en || art.translations.mr || art.translations.hi || Object.values(art.translations)[0] || {};
+          const categoryName = art.categoryId ? (categoryMap.get(art.categoryId) || 'General') : 'General';
+          return {
+            id: art.id,
+            src: 'tmn',
+            cover: art.coverImage?.url || art.media?.[0]?.url || 'https://images.unsplash.com/photo-1555848962-6e79363ec58f',
+            title: tr.title || 'Untitled Story',
+            excerpt: tr.brief || 'Read the full story on TMN News...',
+            body: tr.body || '',
+            time: formatRelative(art.approvedAt || art.createdAt),
+            author: art.author?.name || 'Staff Writer',
+            tag: art.tags?.[0] || 'TRENDING',
+            cat: categoryName,
+            likes: String(art.likeCount || 0),
+            comments: (art as any).commentCount || 0,
+            original: art
+          };
+        });
+
+        setFeedArticles(mapped);
+      } catch (err: any) {
+        console.error('Feed error:', err);
+        setError(err.message || 'Something went wrong');
+      } finally {
+        setLoading(false);
+      }
+    }
+    fetchFeed();
+  }, []);
 
   const groups = useMemo(() => {
-    const pickFor = (cat: string) => A.filter(x => x.cat === cat).slice(0, 4);
-    const fallback = (n: number) => A.slice(0, n);
-    return {
-      'India': fallback(4),
-      'World': fallback(4),
-      'Technology': pickFor('Technology').length >= 4 ? pickFor('Technology') : [A[14], A[6], A[8], A[11]].filter(Boolean),
-      'Science': pickFor('Science').length >= 4 ? pickFor('Science') : [A[14], A[3], A[2], A[8]].filter(Boolean),
-      'Entertainment': [A[8], A[9], A[10], A[11]].filter(Boolean),
-      'Sports': [A[8], A[9], A[10], A[11]].filter(Boolean),
-    };
-  }, []);
+    // Create groups for all categories from database, even if empty
+    const grouped: Record<string, any[]> = {};
+
+    // Initialize all categories
+    allCategories.forEach(cat => {
+      grouped[cat.nameEn] = [];
+    });
+
+    // Add articles to their respective categories
+    feedArticles.forEach(article => {
+      if (grouped[article.cat] && grouped[article.cat].length < 4) {
+        grouped[article.cat].push(article);
+      }
+    });
+
+    return grouped;
+  }, [feedArticles, allCategories]);
 
   const onOpen = (article: any) => {
     router.push(`/article/${article.id}`);
@@ -36,97 +215,42 @@ export default function HomePage() {
     router.push(`/category/${cat.toLowerCase()}`);
   };
 
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center py-40 gap-3 min-h-screen bg-white dark:bg-black">
+        <div className="w-10 h-10 rounded-full border-4 border-[#E31B23]/25 border-t-[#E31B23] animate-spin" />
+        <span className="text-[13px] text-gray-500 font-medium">Loading latest news briefing…</span>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex flex-col items-center justify-center py-40 gap-4 min-h-screen bg-white dark:bg-black px-6 text-center">
+        <div className="w-12 h-12 rounded-full bg-red-100 dark:bg-red-950/30 flex items-center justify-center text-[var(--red)]">
+          <Icon name="bell" size={24} />
+        </div>
+        <div className="max-w-[400px]">
+          <h2 className="text-[18px] font-bold mb-2">Failed to load news briefing</h2>
+          <p className="text-[13px] text-gray-500">{error}</p>
+        </div>
+        <button 
+          onClick={() => window.location.reload()} 
+          className="px-6 py-2.5 rounded-full bg-[#E31B23] text-white font-bold text-[14px] shadow-md hover:opacity-90 active:scale-95 transition-all"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+
   return (
     <>
       {/* Mobile Vertical Feed (< 768px) */}
       <div className="block md:hidden w-full bg-white dark:bg-black pb-4 transition-colors duration-300">
-        {A.map((article) => {
-          const source = SOURCES[article.src] || { name: article.src, letter: article.src[0].toUpperCase(), bg: '#000' };
-          return (
-            <div key={article.id} className="w-full flex flex-col mb-8 bg-white dark:bg-black border-b border-[#F5F5F5] dark:border-white/5 pb-8 transition-colors duration-300" onClick={() => onOpen(article)}>
-              {/* Image & Overlays - Match Figma exactly */}
-              <div className="px-1.5">
-                <div className="relative w-full h-[450px] bg-gray-900 rounded-t-[20px] rounded-b-none border border-[#EBEBEB] dark:border-white/10 overflow-hidden">
-                  <img src={article.cover} className="w-full h-full object-cover" alt={article.title} />
-                  
-                  {/* Gradient overlay - Precise Figma spec */}
-                  <div 
-                    className="absolute inset-0 pointer-events-none" 
-                    style={{ background: 'linear-gradient(0deg, rgba(0, 0, 0, 0.8) 0%, rgba(0, 0, 0, 0) 53.85%, rgba(0, 0, 0, 0) 100%)' }}
-                  />
-
-                  {/* Top-Left: Source Badge (Frame 11) */}
-                  <div className="absolute top-[14px] left-[14px] flex items-center gap-[5px] z-10">
-                    <div 
-                      className="w-[19px] h-[19px] rounded-full flex items-center justify-center text-white text-[9px] font-bold shrink-0 overflow-hidden"
-                      style={{ backgroundColor: source.bg }}
-                    >
-                      {source.name === 'applefans.com' ? <Icon name="apple" size={12} color="#fff" /> : source.letter}
-                    </div>
-                    <span className="text-white text-[10px] font-bold leading-[15px] drop-shadow-sm">
-                      {source.name} <span className="opacity-80 font-normal ml-0.5">• {article.time.split(' •')[0].replace('minutes', 'mins').replace(' hours', 'h').replace(' hour', 'h')}</span>
-                    </span>
-                  </div>
-
-                  {/* Top-Right: Solid Bookmark icon */}
-                  <button className="absolute top-4 right-4 text-[var(--red)] z-10" onClick={(e) => { e.stopPropagation(); }}>
-                    <Icon name="bookmark-fill" size={24} color="var(--red)" />
-                  </button>
-
-                  {/* Bottom-Left Content Container (118px height) */}
-                  <div className="absolute bottom-[24px] left-[16px] right-[32px] flex flex-col items-start gap-[12px]">
-                    {/* Category pill (Sports etc) */}
-                    <span className="bg-[#B90014] text-white text-[10px] font-bold uppercase tracking-[1px] px-[10px] py-[4px] rounded-full shadow-sm leading-[15px]">
-                      {article.tag || article.cat}
-                    </span>
-                    {/* Main Title (Epilogue 900) */}
-                    <h2 className="text-white text-[30px] font-black leading-[38px] tracking-[-0.75px] line-clamp-3 drop-shadow-md" style={{ fontFamily: "'Epilogue', sans-serif" }}>
-                      {article.title}
-                    </h2>
-                  </div>
-                </div>
-              </div>
-
-              {/* Action Bar & Description */}
-              <div className="px-4 py-3 flex flex-col gap-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-12 text-[#000000] dark:text-white transition-colors">
-                    <div className="flex items-center gap-2.5 ml-1.5">
-                      <Icon name="thumbs-up" size={20} color="currentColor" stroke={2.2} />
-                      <span className="text-[14px] font-extrabold tracking-tight">{article.likes || '12.4k'}</span>
-                    </div>
-                    <button className="flex items-center" onClick={(e) => { e.stopPropagation(); }}>
-                      <Icon name="thumbs-down" size={20} color="currentColor" stroke={2.2} />
-                    </button>
-                    <div className="flex items-center gap-2.5">
-                      <Icon name="comment" size={20} color="currentColor" stroke={2.2} />
-                      <span className="text-[14px] font-extrabold tracking-tight">{article.comments || 842}</span>
-                    </div>
-                  </div>
-                  <button onClick={(e) => { e.stopPropagation(); }}>
-                    <Icon name="share" size={20} color="currentColor" stroke={2.2} className="text-[#000000] dark:text-white transition-colors" />
-                  </button>
-                </div>
-
-                {/* Description Text */}
-                <div className="mt-1">
-                  <p className="text-[15px] leading-[1.4] font-medium text-[#1a1a1a] dark:text-white line-clamp-2 transition-colors">
-                    {article.title}
-                    <span className="text-[#8e8e8e] font-normal ml-0.5 cursor-pointer">...more</span>
-                  </p>
-                </div>
-              </div>
-
-              {/* Excerpt */}
-              <div className="px-4 pb-2">
-                <p className="text-[#1a1c1c] dark:text-[#a0a0a0] text-[14px] line-clamp-2 leading-relaxed transition-colors">
-                  {article.excerpt || article.body || "Read the full story on TMN News..."}
-                  <span className="text-black/40 dark:text-white/20 ml-1">...more</span>
-                </p>
-              </div>
-            </div>
-          );
-        })}
+        {feedArticles.map((article) => (
+          <MobileFeedCard key={article.id} article={article} onOpen={onOpen} />
+        ))}
       </div>
 
       {/* Desktop Dashboard (>= 768px) */}
@@ -138,14 +262,16 @@ export default function HomePage() {
         <div className="flex items-start justify-between mb-[18px]">
           <div className="transition-colors">
             <div className="epilogue font-extrabold text-[26px] text-[#1a1c1c] dark:text-white transition-colors">Your briefing</div>
-            <div className="text-[12px] text-[#1a1c1c] dark:text-white/60 mt-1.5 transition-colors">Wednesday, 6 May</div>
+            <div className="text-[12px] text-[#1a1c1c] dark:text-white/60 mt-1.5 transition-colors">
+              {new Date().toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long' })}
+            </div>
           </div>
           <div className="flex items-center gap-2.5 py-2 px-3.5 bg-[#ECECEC]/50 dark:bg-white/10 rounded-[14px] transition-colors">
-            <div className="text-[22px]">🌤️</div>
+            <div className="text-[22px]">{weather.icon}</div>
             <div>
-              <div className="text-[10.5px] text-black/55 dark:text-white/50 font-medium transition-colors">Maharashtra</div>
+              <div className="text-[10.5px] text-black/55 dark:text-white/50 font-medium transition-colors">{weather.city}</div>
               <div className="text-[17px] font-bold leading-none text-[#1a1c1c] dark:text-white transition-colors">
-                32°C <span className="text-black/45 dark:text-white/40 text-[14px] font-medium ml-1">27°C</span>
+                {weather.temp}°C <span className="text-black/45 dark:text-white/40 text-[14px] font-medium ml-1">{weather.tempMin}°C</span>
               </div>
             </div>
           </div>
@@ -153,17 +279,27 @@ export default function HomePage() {
 
         {/* top stories + most recent */}
         <div className="grid grid-cols-1 xl:grid-cols-[1.55fr_1fr] gap-[18px] mb-[18px]">
-          <TopStoriesCard onOpen={onOpen} />
-          <MostRecentCard onOpen={onOpen} />
+          <TopStoriesCard 
+            articles={feedArticles.slice(0, 5)} 
+            onOpen={onOpen} 
+            onAction={() => router.push('/category/top-stories')} 
+          />
+          <MostRecentCard 
+            articles={feedArticles.slice(0, 5)} 
+            onOpen={onOpen} 
+            onAction={() => router.push('/category/most-recent')} 
+          />
         </div>
 
         <div className="mb-[18px]">
-          <LocalStoriesCard onOpen={onOpen} />
+          <LocalStoriesCard 
+            articles={feedArticles.slice(0, 6)} 
+            onOpen={onOpen} 
+            onAction={() => router.push('/category/local-stories')} 
+          />
         </div>
 
-        <div className="mb-6">
-          <SportsWidget />
-        </div>
+
 
         {/* your topics */}
         <div className="flex items-center justify-between mb-3.5">
@@ -191,4 +327,3 @@ export default function HomePage() {
     </>
   );
 }
-

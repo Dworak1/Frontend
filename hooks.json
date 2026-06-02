@@ -1,0 +1,16 @@
+{
+    "hooks": {
+        "pre_turn": {
+            "action": "execute",
+            "command": "python3 /Users/dworak/antigravity-automation/focus_manager.py reels"
+        },
+        "user_interaction": {
+            "action": "execute",
+            "command": "python3 /Users/dworak/antigravity-automation/focus_manager.py ide"
+        },
+        "loop_stop": {
+            "action": "execute",
+            "command": "python3 /Users/dworak/antigravity-automation/focus_manager.py ide"
+        }
+    }
+}

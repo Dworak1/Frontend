@@ -14,7 +14,7 @@ function pickEnglish(article: Article) {
 
 export function ArticleCard({ article }: { article: Article }) {
   const tr = pickEnglish(article);
-  const cover = article.media[0];
+  const cover = article.coverImage || article.media[0];
 
   if (!tr) return null;
 
@@ -23,7 +23,7 @@ export function ArticleCard({ article }: { article: Article }) {
       href={`/article/${article.id}`}
       className="group block overflow-hidden rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1C1C1C] transition hover:border-brand-300 hover:shadow-md transition-colors"
     >
-      {cover && cover.type === "image" && (
+      {cover && (!("type" in cover) || (cover as any).type === "image") && (
         <div className="relative aspect-[16/9] w-full bg-slate-100 dark:bg-[#121212]">
           <Image
             src={cover.url}

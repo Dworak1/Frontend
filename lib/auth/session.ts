@@ -4,7 +4,7 @@ import type { User } from "@/lib/types/api";
 import { unwrap } from "@/lib/api/client";
 import ky from "ky";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
 
 export async function getSessionToken(): Promise<string | null> {
   const store = await cookies();

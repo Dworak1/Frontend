@@ -28,6 +28,7 @@ export type Article = {
   locationId: string | null;
   originalLang: Lang;
   translations: ArticleTranslations;
+  coverImage?: { url: string; key: string } | null;
   media: ArticleMedia[];
   tags: string[];
   status: ArticleStatus;
@@ -96,9 +97,15 @@ export type User = {
   bio: string | null;
   followersCount: number;
   followingCount: number;
+  totalLikesReceived?: number;
   walletBalance: number;
   isShadowBanned: boolean;
   isDisabled: boolean;
+  isVerified?: boolean;
+  location?: string | null;
+  backgroundImage?: string | null;
+  interests?: string[] | null;
+  occupation?: string | null;
   createdAt: string;
 };
 
